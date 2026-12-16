@@ -1,22 +1,72 @@
-videos = [
-    {"numero": "001", "tema": "Tubarões mais velhos que as árvores", "veredito": "fato"},
-    {"numero": "002", "tema": "Polvo com três corações", "veredito": "fato"},
-    {"numero": "003", "tema": "Oxford mais velha que o Império Asteca", "veredito": "fato"},
-    {"numero": "004", "tema": "Mel de 3.000 anos", "veredito": "metade/metade"},
-    {"numero": "005", "tema": "Torre Eiffel cresce no verão", "veredito": "fato"},
-    {"numero": "006", "tema": "Coração da baleia-azul", "veredito": "metade/metade"},
-    {"numero": "007", "tema": "Ilha da Queimada Grande", "veredito": "fato"},
-    {"numero": "008", "tema": "Aranhas dormindo", "veredito": "mito"},
-    {"numero": "009", "tema": "Manga com leite", "veredito": "mito"},
-]
+import json
+from collections import Counter
+from pathlib import Path
+
+BASE = Path(__file__).parent
+ARQUIVO_DADOS = BASE / "dados" / "videos.json"
+ARQUIVO_RELATORIO = BASE / "relatorio.md"
+
+VEREDITOS_PERMITIDOS = {"fato", "mito", "metade_metade", "sem_prova"}
+STATUS_PERMITIDOS = {"publicado", "reserva"}
+CAMPOS_OBRIGATORIOS = {"numero", "tema", "veredito", "status"}
 
 
-def mostrar_por_veredito(lista_de_videos, veredito_procurado):
-    for video in lista_de_videos:
+def carregar_videos():
+    with ARQUIVO_DADOS.open(encoding="utf-8") as arquivo:
+        return json.load(arquivo)
+
+
+def validar_videos(videos):
+    numeros_vistos = set()
+    for video in videos:
+        campos_faltando = CAMPOS_OBRIGATORIOS - video.keys()
+        if campos_faltando:
+            raise ValueError(f"Vídeo {video} sem os campos: {campos_faltando}")
+        if video["numero"] in numeros_vistos:
+            raise ValueError(f"Número duplicado: {video['numero']}")
+        numeros_vistos.add(video["numero"])
+        if video["veredito"] not in VEREDITOS_PERMITIDOS:
+            raise ValueError(f"Veredito inválido no {video['numero']}: {video['veredito']}")
+        if video["status"] not in STATUS_PERMITIDOS:
+            raise ValueError(f"Status inválido no {video['numero']}: {video['status']}")
+
+
+def mostrar_por_veredito(videos, veredito_procurado):
+    print(f"\nVeredito: {veredito_procurado}")
+    for video in videos:
         if video["veredito"] == veredito_procurado:
-            print(f'{video["numero"]} - {video["tema"]}')
-print("Vídeos que são mito:")
-mostrar_por_veredito(videos, "mito")
+            print(f"  {video['numero']} - {video['tema']} ({video['status']})")
 
-print("\nVídeos metade/metade:")
-mostrar_por_veredito(videos, "metade/metade")
+
+def gerar_relatorio(videos):
+    por_veredito = Counter(video["veredito"] for video in videos)
+    por_status = Counter(video["status"] for video in videos)
+    linhas = [
+        "# Relatório dos vídeos Fato N Fake",
+        "",
+        f"Total de vídeos: {len(videos)}",
+        "",
+        "## Por veredito",
+        "",
+    ]
+    for veredito in sorted(por_veredito):
+        linhas.append(f"- {veredito}: {por_veredito[veredito]}")
+    linhas += ["", "## Por status", ""]
+    for status in sorted(por_status):
+        linhas.append(f"- {status}: {por_status[status]}")
+    linhas.append("")
+    ARQUIVO_RELATORIO.write_text("\n".join(linhas), encoding="utf-8")
+
+
+def main():
+    videos = carregar_videos()
+    validar_videos(videos)
+    print(f"{len(videos)} vídeos carregados e validados.")
+    for veredito in ("mito", "metade_metade", "sem_prova"):
+        mostrar_por_veredito(videos, veredito)
+    gerar_relatorio(videos)
+    print("\nRelatório gerado em relatorio.md")
+
+
+if __name__ == "__main__":
+    main()
